@@ -83,6 +83,59 @@ def _inventory_item(system: str, asset: Asset) -> dict[str, Any]:
     }
 
 
+def item_uuids(sys_key: str, item: PoamItem, as_of: str) -> tuple[str, str, str]:
+    """(observation, risk, finding) UUIDs for one open weakness.
+
+    The Assessment Results writer uses the same observation and finding UUIDs,
+    so a POA&M item links to the assessment finding it came from.
+    """
+    return (
+        _uuid(sys_key, "observation", item.item_id, as_of),
+        _uuid(sys_key, "risk", item.item_id),
+        _uuid(sys_key, "finding", item.item_id),
+    )
+
+
+def open_observation(
+    sys_key: str,
+    item: PoamItem,
+    as_of: str,
+    generated_at: datetime,
+    asset_uuid: dict[str, str],
+) -> dict[str, Any]:
+    obs_uuid, _, _ = item_uuids(sys_key, item, as_of)
+    method = "ACAS vulnerability scan" if item.kind == "ACAS" else "STIG checklist review"
+    return {
+        "uuid": obs_uuid,
+        "title": _line(f"{item.item_id}: {item.title}"),
+        "description": f"{method} reported this weakness as open on {len(item.assets)} device(s).",
+        "props": [_prop("security-checks", item.security_checks)],
+        "methods": ["TEST"],
+        "types": ["finding"],
+        "subjects": [
+            {"subject-uuid": asset_uuid[a.key], "type": "inventory-item"} for a in item.assets
+        ],
+        "collected": _iso(generated_at),
+        **({"remarks": "\n\n".join(item.finding_details)} if item.finding_details else {}),
+    }
+
+
+def open_finding(sys_key: str, item: PoamItem, as_of: str) -> dict[str, Any]:
+    obs_uuid, _, finding_uuid = item_uuids(sys_key, item, as_of)
+    return {
+        "uuid": finding_uuid,
+        "title": _line(f"{item.primary_control} not satisfied: {item.item_id}"),
+        "description": f"Open {item.raw_cat.value} weakness mapped to "
+        f"{item.primary_control} ({item.mapping_basis}).",
+        "target": {
+            "type": "statement-id",
+            "target-id": statement_id(item.primary_control),
+            "status": {"state": "not-satisfied"},
+        },
+        "related-observations": [{"observation-uuid": obs_uuid}],
+    }
+
+
 def build_oscal_poam(
     result: BuildResult,
     system_name: str = "Example System",
@@ -101,28 +154,8 @@ def build_oscal_poam(
 
     observations, risks, findings, poam_items = [], [], [], []
     for item in result.items:
-        obs_uuid = _uuid(sys_key, "observation", item.item_id, as_of)
-        risk_uuid = _uuid(sys_key, "risk", item.item_id)
-        finding_uuid = _uuid(sys_key, "finding", item.item_id)
-        method = "ACAS vulnerability scan" if item.kind == "ACAS" else "STIG checklist review"
-
-        observations.append(
-            {
-                "uuid": obs_uuid,
-                "title": _line(f"{item.item_id}: {item.title}"),
-                "description": f"{method} reported this weakness as open on "
-                f"{len(item.assets)} device(s).",
-                "props": [_prop("security-checks", item.security_checks)],
-                "methods": ["TEST"],
-                "types": ["finding"],
-                "subjects": [
-                    {"subject-uuid": asset_uuid[a.key], "type": "inventory-item"}
-                    for a in item.assets
-                ],
-                "collected": _iso(generated_at),
-                **({"remarks": "\n\n".join(item.finding_details)} if item.finding_details else {}),
-            }
-        )
+        obs_uuid, risk_uuid, finding_uuid = item_uuids(sys_key, item, as_of)
+        observations.append(open_observation(sys_key, item, as_of, generated_at, asset_uuid))
         risk_props = [
             _prop("severity-category", item.raw_cat.value),
             _prop("raw-severity", raw_severity(item)),
@@ -142,21 +175,9 @@ def build_oscal_poam(
                 "related-observations": [{"observation-uuid": obs_uuid}],
             }
         )
-        findings.append(
-            {
-                "uuid": finding_uuid,
-                "title": _line(f"{item.primary_control} not satisfied: {item.item_id}"),
-                "description": f"Open {item.raw_cat.value} weakness mapped to "
-                f"{item.primary_control} ({item.mapping_basis}).",
-                "target": {
-                    "type": "statement-id",
-                    "target-id": statement_id(item.primary_control),
-                    "status": {"state": "not-satisfied"},
-                },
-                "related-observations": [{"observation-uuid": obs_uuid}],
-                "related-risks": [{"risk-uuid": risk_uuid}],
-            }
-        )
+        finding = open_finding(sys_key, item, as_of)
+        finding["related-risks"] = [{"risk-uuid": risk_uuid}]
+        findings.append(finding)
         poam_items.append(_poam_item(sys_key, item, obs_uuid, risk_uuid, finding_uuid))
 
     return {
