@@ -88,6 +88,7 @@ class BuildResult:
     as_of: date
     rules: Rules
     catalog_label: str = ""
+    catalog: CciCatalog | None = None
 
     def by_control(self) -> dict[str, list[PoamItem]]:
         groups: dict[str, list[PoamItem]] = defaultdict(list)
@@ -106,7 +107,7 @@ def _add_unique(target: list, values) -> None:
             target.append(v)
 
 
-def _map_controls(
+def map_controls(
     finding: Finding, catalog: CciCatalog | None, rules: Rules
 ) -> tuple[list[str], str, list[str]]:
     """Return (controls, basis, unmapped_ccis) for one finding."""
@@ -152,7 +153,7 @@ def build_poam(
         unmapped: list[str] = []
         basis = ""
         for f in group:
-            c, b, u = _map_controls(f, catalog, rules)
+            c, b, u = map_controls(f, catalog, rules)
             _add_unique(controls, c)
             _add_unique(unmapped, u)
             basis = basis or b
@@ -221,4 +222,5 @@ def build_poam(
         as_of=as_of,
         rules=rules,
         catalog_label=catalog_label,
+        catalog=catalog,
     )

@@ -8,7 +8,7 @@ from openpyxl import load_workbook
 
 from stig_poam_builder import __version__
 from stig_poam_builder.cli import main
-from stig_poam_builder.outputs import validate_structure
+from stig_poam_builder.outputs import validate_ar_structure, validate_structure
 from stig_poam_builder.pipeline import collect_inputs
 
 from .conftest import SAMPLE_CCI, SAMPLES
@@ -57,6 +57,19 @@ def test_build_selected_formats_and_not_reviewed(tmp_path, capsys):
     assert [p.name for p in tmp_path.iterdir()] == ["poam_2026-11-17.csv"]
     out = capsys.readouterr().out
     assert "Not Reviewed" not in out  # included, so no gap note
+
+
+def test_build_assessment_results(tmp_path):
+    assert _build(tmp_path, "--formats", "oscal,oscal-ar") == 0
+    names = sorted(p.name for p in tmp_path.iterdir())
+    assert names == ["assessment-results_2026-11-17.oscal.json", "poam_2026-11-17.oscal.json"]
+    ar = json.loads((tmp_path / "assessment-results_2026-11-17.oscal.json").read_text())
+    poam = json.loads((tmp_path / "poam_2026-11-17.oscal.json").read_text())
+    assert validate_ar_structure(ar) == []
+    res = ar["assessment-results"]["results"][0]
+    ar_obs = {o["uuid"]: o for o in res["observations"]}
+    for o in poam["plan-of-action-and-milestones"]["observations"]:
+        assert ar_obs[o["uuid"]] == o  # same run, same timestamp, same objects
 
 
 def test_build_with_rules_file(tmp_path):

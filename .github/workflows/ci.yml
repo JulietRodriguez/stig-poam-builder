@@ -9,9 +9,12 @@ permissions:
   contents: read
 
 env:
-  # NIST OSCAL v1.1.2 POA&M JSON Schema, pinned by SHA-256 so a changed file fails the build.
+  # NIST OSCAL v1.1.2 POA&M and Assessment Results JSON Schemas, pinned by SHA-256 so a changed
+  # file fails the build.
   OSCAL_SCHEMA_URL: https://github.com/usnistgov/OSCAL/releases/download/v1.1.2/oscal_poam_schema.json
   OSCAL_SCHEMA_SHA256: 906725163d767036c6189aec51252109b203214e121fc1acaff494b4d2dfbc04
+  OSCAL_AR_SCHEMA_URL: https://github.com/usnistgov/OSCAL/releases/download/v1.1.2/oscal_assessment-results_schema.json
+  OSCAL_AR_SCHEMA_SHA256: d033da70154cf6625ae46a746199e88e58f2928b1387dfac051d381b92f41b0d
 
 jobs:
   lint:
@@ -39,11 +42,13 @@ jobs:
           cache: pip
       - name: Install
         run: pip install -e ".[dev]"
-      - name: Download OSCAL POA&M schema
+      - name: Download OSCAL POA&M and Assessment Results schemas
         run: |
           mkdir -p schemas
           curl -sSfL "$OSCAL_SCHEMA_URL" -o schemas/oscal_poam_schema.json
+          curl -sSfL "$OSCAL_AR_SCHEMA_URL" -o schemas/oscal_assessment-results_schema.json
           echo "$OSCAL_SCHEMA_SHA256  schemas/oscal_poam_schema.json" | sha256sum -c -
+          echo "$OSCAL_AR_SCHEMA_SHA256  schemas/oscal_assessment-results_schema.json" | sha256sum -c -
       - name: Test with coverage
         run: pytest --cov --cov-report=term-missing --cov-fail-under=90
 
@@ -56,18 +61,24 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -e ".[dev]"
-      - name: Download OSCAL POA&M schema
+      - name: Download OSCAL POA&M and Assessment Results schemas
         run: |
           mkdir -p schemas
           curl -sSfL "$OSCAL_SCHEMA_URL" -o schemas/oscal_poam_schema.json
+          curl -sSfL "$OSCAL_AR_SCHEMA_URL" -o schemas/oscal_assessment-results_schema.json
           echo "$OSCAL_SCHEMA_SHA256  schemas/oscal_poam_schema.json" | sha256sum -c -
-      - name: Build POA&M from the synthetic samples
+          echo "$OSCAL_AR_SCHEMA_SHA256  schemas/oscal_assessment-results_schema.json" | sha256sum -c -
+      - name: Build POA&M and Assessment Results from the synthetic samples
         run: |
           stig-poam build samples/inputs \
             --cci-list samples/cci/U_CCI_List_SAMPLE.xml \
-            --system "Demo System (synthetic)" --out out
-      - name: Validate OSCAL output against the official schema
-        run: python tools/validate_oscal.py --schema schemas/oscal_poam_schema.json out/*.oscal.json
+            --system "Demo System (synthetic)" --out out \
+            --formats xlsx,csv,oscal,oscal-ar,summary
+      - name: Validate OSCAL output against the official schemas
+        run: |
+          python tools/validate_oscal.py --schema schemas/oscal_poam_schema.json out/poam_*.oscal.json
+          python tools/validate_oscal.py --schema schemas/oscal_assessment-results_schema.json \
+            out/assessment-results_*.oscal.json samples/outputs/assessment-results_*.oscal.json
       - uses: actions/upload-artifact@v4
         with:
           name: sample-poam-outputs

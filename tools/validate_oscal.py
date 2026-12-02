@@ -1,10 +1,12 @@
-"""Validate OSCAL POA&M JSON against NIST's published OSCAL JSON Schema.
+"""Validate OSCAL POA&M or Assessment Results JSON against NIST's published OSCAL JSON Schema.
 
 Usage:
-    python tools/validate_oscal.py --schema oscal_poam_schema.json out/poam.oscal.json
+    python tools/validate_oscal.py --schema oscal_poam_schema.json out/poam_*.oscal.json
+    python tools/validate_oscal.py --schema oscal_assessment-results_schema.json \
+        out/assessment-results_*.oscal.json
 
-Get the schema from the OSCAL v1.1.2 GitHub release (asset
-``oscal_poam_schema.json``). CI downloads it automatically.
+Get the schemas from the OSCAL v1.1.2 GitHub release (assets ``oscal_poam_schema.json``
+and ``oscal_assessment-results_schema.json``). CI downloads them automatically.
 
 Why the regex rewrite: NIST's schema uses Unicode property escapes such as
 ``\\p{L}`` (letters) and ``\\p{N}`` (numbers) in token patterns. Python's ``re``
@@ -57,7 +59,7 @@ def validate(schema_path: str | Path, doc_path: str | Path) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--schema", required=True, help="path to oscal_poam_schema.json")
+    ap.add_argument("--schema", required=True, help="path to an OSCAL JSON schema")
     ap.add_argument("documents", nargs="+")
     args = ap.parse_args(argv)
     failed = False
@@ -69,7 +71,7 @@ def main(argv: list[str] | None = None) -> int:
             for e in errors[:50]:
                 print(f"  - {e}")
         else:
-            print(f"OK   {doc}: valid OSCAL POA&M per {Path(args.schema).name}")
+            print(f"OK   {doc}: valid per {Path(args.schema).name}")
     return 1 if failed else 0
 
 

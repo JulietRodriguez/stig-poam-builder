@@ -127,6 +127,25 @@ Validation is two layers:
    `\p{L}`/`\p{N}` regex classes that Python's `re` lacks, so
    `tools/validate_oscal.py` translates just those two before validating.
 
+### Assessment Results (added in 0.2.0)
+
+A POA&M says what is wrong; it doesn't say what was checked. Tools that join a
+POA&M to an assessment (for example a readiness check that asks "does every
+POA&M item trace to a finding?") need the review recorded as Assessment Results.
+`--formats ...,oscal-ar` writes that document from the same run:
+
+* One observation and one finding per check. A check open on any host is
+  `not-satisfied`; it reuses the POA&M's observation and finding UUIDs and
+  content, so the POA&M item's `related-findings` resolve to it.
+* A check every host reported as Not a Finding is `satisfied`. A check that
+  passed on some hosts and is open on others is reported once, as
+  `not-satisfied`; the count goes in the result's remarks.
+* Not Applicable and Not Reviewed checks get no finding. They're counted in the
+  remarks, so the document doesn't look more complete than the checklists are.
+* Start and end are the as-of date and `import-ap` points at
+  `#no-assessment-plan`. Checklists don't record review times, and there's no
+  assessment plan document to point at; making either up would be worse.
+
 ## 9. Security of the tool itself
 
 * XML is parsed with `defusedxml`. A checklist is untrusted input, and plain

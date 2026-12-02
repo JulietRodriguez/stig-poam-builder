@@ -16,12 +16,13 @@ from pathlib import Path
 
 from . import __version__
 from .config import ConfigError, load_rules
-from .outputs import write_csv, write_oscal, write_xlsx
+from .outputs import write_csv, write_oscal, write_oscal_ar, write_xlsx
 from .parsers import ParseError
 from .pipeline import run
 from .summary import compute_summary, render_markdown
 
-FORMATS = ("xlsx", "csv", "oscal", "summary")
+FORMATS = ("xlsx", "csv", "oscal", "oscal-ar", "summary")
+DEFAULT_FORMATS = ("xlsx", "csv", "oscal", "summary")
 
 
 def _as_of(value: str) -> date:
@@ -68,8 +69,9 @@ def build_parser() -> argparse.ArgumentParser:
     b.add_argument(
         "--formats",
         type=_formats,
-        default=list(FORMATS),
-        help=f"comma list of outputs (default: {','.join(FORMATS)})",
+        default=list(DEFAULT_FORMATS),
+        help=f"comma list of outputs: {','.join(FORMATS)} (default: {','.join(DEFAULT_FORMATS)}); "
+        "oscal-ar writes OSCAL Assessment Results for the review itself",
     )
     b.add_argument(
         "--include-not-reviewed",
@@ -116,13 +118,23 @@ def _cmd_build(args: argparse.Namespace) -> int:
         written.append(write_xlsx(result, out / f"{stem}.xlsx", system_name=args.system))
     if "csv" in args.formats:
         written.append(write_csv(result, out / f"{stem}.csv"))
+    generated_at = datetime.now(UTC)  # one timestamp, so the POA&M and AR observations match
     if "oscal" in args.formats:
         written.append(
             write_oscal(
                 result,
                 out / f"{stem}.oscal.json",
                 system_name=args.system,
-                generated_at=datetime.now(UTC),
+                generated_at=generated_at,
+            )
+        )
+    if "oscal-ar" in args.formats:
+        written.append(
+            write_oscal_ar(
+                result,
+                out / f"assessment-results_{as_of.isoformat()}.oscal.json",
+                system_name=args.system,
+                generated_at=generated_at,
             )
         )
     summary = compute_summary(result)

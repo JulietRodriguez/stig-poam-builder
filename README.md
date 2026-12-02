@@ -5,7 +5,7 @@
 Turn DISA STIG checklists and ACAS scan results into POA&Ms automatically.
 
 **In:** STIG Viewer checklists (`.ckl`, `.cklb`) and ACAS/Nessus results (`.nessus`)
-**Out:** an eMASS-style POA&M workbook (`.xlsx`), an OSCAL 1.1.2 POA&M (JSON), a CSV, and a summary report
+**Out:** an eMASS-style POA&M workbook (`.xlsx`), an OSCAL 1.1.2 POA&M (JSON), a CSV, a summary report, and optionally OSCAL 1.1.2 Assessment Results for the review itself
 
 > All data in this repository is synthetic. Do not commit real checklists, scans, or CUI.
 
@@ -28,7 +28,8 @@ judgments to the people accountable for them.
 - **Deduplicates** across hosts and files: one POA&M item per weakness, listing every affected device.
 - **Schedules** completion dates from configurable days-per-CAT rules.
 - **Writes** eMASS-style XLSX, OSCAL 1.1.2 POA&M JSON, CSV, and a Markdown/JSON summary (open findings by CAT and control family, Not Reviewed gaps, mapping warnings).
-- **Validates** the OSCAL output's references on every run, and against NIST's official OSCAL JSON Schema in CI.
+- **Records the review** as OSCAL 1.1.2 Assessment Results (`--formats ...,oscal-ar`), so each POA&M item can be traced to the assessment finding it came from.
+- **Validates** the OSCAL output's references on every run, and against NIST's official OSCAL JSON Schemas in CI.
 
 ## Quick start
 
@@ -70,12 +71,15 @@ without telling you.
 ```text
 stig-poam build INPUTS... [--cci-list FILE] [--rules FILE] [--out DIR]
                           [--system NAME] [--as-of YYYY-MM-DD]
-                          [--formats xlsx,csv,oscal,summary] [--include-not-reviewed]
+                          [--formats xlsx,csv,oscal,oscal-ar,summary] [--include-not-reviewed]
 stig-poam init-rules > my_rules.toml     # start a rules file from the defaults
 stig-poam dashboard                      # optional Streamlit UI
 ```
 
 `INPUTS` can be files or directories (searched recursively for `.ckl`, `.cklb`, `.nessus`).
+
+`--formats` defaults to `xlsx,csv,oscal,summary`; add `oscal-ar` to also write
+`assessment-results_<as-of>.oscal.json`.
 
 ### Rules
 
@@ -137,7 +141,7 @@ Summary excerpt (`samples/outputs/poam_2026-11-17_summary.md`):
 | POA&M items | 5 | 7 | 3 | 15 |
 | Open instances | 7 | 13 | 6 | 26 |
 
-Full sample outputs (XLSX, CSV, OSCAL JSON, summary) are in [`samples/outputs/`](samples/outputs/).
+Full sample outputs (XLSX, CSV, OSCAL POA&M and Assessment Results, summary) are in [`samples/outputs/`](samples/outputs/).
 
 ## Architecture
 
@@ -153,6 +157,7 @@ flowchart LR
     M --> X["eMASS-style XLSX"]
     M --> C["CSV"]
     M --> O["OSCAL 1.1.2 POA&M<br/>+ structural checks"]
+    M --> A["OSCAL 1.1.2 Assessment Results<br/>(optional, same UUIDs)"]
     M --> S["Summary<br/>by CAT and family"]
     M --> D["Streamlit dashboard<br/>(optional)"]
 ```
@@ -164,7 +169,7 @@ flowchart LR
 | `cci.py` | Load DISA's CCI List, map CCI -> 800-53 control |
 | `config.py` + `data/default_rules.toml` | Configurable rules, validated on load |
 | `poam.py` | Filter, map, dedupe, schedule, sort |
-| `outputs/` | XLSX, CSV, OSCAL writers; shared column layout |
+| `outputs/` | XLSX, CSV, OSCAL POA&M and Assessment Results writers; shared column layout |
 | `summary.py` | Counts by CAT, family, control; gaps and warnings |
 | `pipeline.py`, `cli.py`, `dashboard.py` | Entry points sharing one pipeline |
 
@@ -182,6 +187,16 @@ those are assessor decisions.
 which hosts), a `risk` (status `open`, `deadline` = due date), a `finding`
 (control statement `not-satisfied`), and a `poam-item` linking them. UUIDs are
 deterministic, so an item keeps its UUID across monthly runs.
+
+**OSCAL 1.1.2 Assessment Results** (optional). The review itself: one
+`observation` and one `finding` per check. A check that is open on any host is
+`not-satisfied` and uses the same observation and finding UUIDs as the POA&M from
+the same run, so a POA&M item's `related-findings` point at it. A check every host
+reported as Not a Finding is `satisfied`. Not Applicable and Not Reviewed checks
+are counted in the result's remarks but get no finding. `reviewed-controls` lists
+every control the reviewed checks map to. There's no assessment plan document, so
+`import-ap` points at `#no-assessment-plan`, and start and end are the as-of date,
+because checklists don't record when each check was reviewed.
 
 ## Limits
 
