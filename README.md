@@ -223,7 +223,7 @@ curl -sSfL -o schemas/oscal_poam_schema.json \
 python tools/validate_oscal.py --schema schemas/oscal_poam_schema.json out/*.oscal.json
 ```
 
-CI runs lint, the test suite on Python 3.11 to 3.13 with a coverage floor, OSCAL
+CI runs lint, the test suite on Python 3.11 to 3.14 with a coverage floor, OSCAL
 schema validation of the sample output, and a headless run of the dashboard.
 
 ## References
